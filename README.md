@@ -2,6 +2,10 @@
 
 `@local/dsh-hook` is a generic native command-hook plugin for DeepSeek Harness. It is not tied to any MCP server or external product.
 
+## Settings UI
+
+Open **Settings → Hook 规则**, or the bundle page in **Plugins → @local/dsh-hook**. The page edits the event/matcher/hook-command tree, per-hook timeouts and environment entries, `defaultTimeoutMs`, `matcherMode`, and `toolNameMap`. Saving validates the rules, writes the configured `hooks.json`, and reloads them in place. Plugin-level changes go through ConfigEditor and the normal Loader path.
+
 ## Configuration
 
 The bundle reads one JSON file at plugin load. The default installed file is `hooks.json`; edit it and reload the plugin to apply changes.

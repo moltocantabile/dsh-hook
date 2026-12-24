@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import z from '@deepseek-ai/schemastery'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -22,6 +22,7 @@ import {
   subagentPayload,
   userPromptSubmitPayload,
 } from './payload.js'
+import { registerHookConfigApi } from './api.js'
 
 export const name = 'dsh-hook'
 export const inject = ['shell', 'agents', 'workingDirectory']
@@ -36,6 +37,39 @@ export const Config = z.object({
 })
 
 const CONTEXT_SOURCE = { kind: 'dsh-hook' }
+
+function writeHooksFile(path, hooks) {
+  mkdirSync(dirname(path), { recursive: true })
+  const temporary = `${path}.tmp-${process.pid}-${Date.now()}`
+  writeFileSync(temporary, JSON.stringify({ hooks }, null, 2) + '\n', { mode: 0o600 })
+  renameSync(temporary, path)
+}
+
+function hooksSourceOf(raw) {
+  return raw !== null && typeof raw === 'object' && !Array.isArray(raw) && raw.hooks !== undefined
+    ? raw.hooks
+    : raw
+}
+
+function normalizedSettings(input) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Error('config 必须是对象')
+  const defaultTimeoutMs = input.defaultTimeoutMs
+  if (typeof defaultTimeoutMs !== 'number' || !Number.isFinite(defaultTimeoutMs) || defaultTimeoutMs < 1) {
+    throw new Error('defaultTimeoutMs 必须是 ≥ 1 的数字')
+  }
+  if (input.matcherMode !== 'claude-code' && input.matcherMode !== 'codex') {
+    throw new Error('matcherMode 只能是 claude-code 或 codex')
+  }
+  if (input.toolNameMap === null || typeof input.toolNameMap !== 'object' || Array.isArray(input.toolNameMap)) {
+    throw new Error('toolNameMap 必须是对象')
+  }
+  const toolNameMap = {}
+  for (const [key, value] of Object.entries(input.toolNameMap)) {
+    if (typeof value !== 'string') throw new Error(`toolNameMap.${key} 必须是字符串`)
+    toolNameMap[key] = value
+  }
+  return { defaultTimeoutMs, matcherMode: input.matcherMode, toolNameMap }
+}
 
 function contextFrom(merged) {
   if (merged.additionalContext.length === 0) return undefined
@@ -100,15 +134,32 @@ export async function executeHooks(ctx, pluginConfig, hookConfig, point, query, 
 }
 
 export function apply(ctx, config) {
-  let hookConfig
-  try {
-    const parsed = parseHookConfig(JSON.parse(readFileSync(config.configPath, 'utf8')), config.matcherMode)
-    hookConfig = parsed.config
-    for (const message of parsed.skipped) ctx.logger.warn(`dsh-hook: ${message}`)
-  } catch (error) {
-    ctx.logger.warn(`dsh-hook: could not load "${config.configPath}": ${String(error)} — no hooks registered`)
-    return
+  let hookConfig = {}
+  let hookSource = {}
+  let hookError = null
+  let hookSkipped = []
+
+  function reloadHooks() {
+    try {
+      const raw = JSON.parse(readFileSync(config.configPath, 'utf8'))
+      const parsed = parseHookConfig(raw, config.matcherMode)
+      hookSource = hooksSourceOf(raw)
+      hookConfig = parsed.config
+      hookSkipped = parsed.skipped
+      hookError = null
+      for (const message of parsed.skipped) ctx.logger.warn(`dsh-hook: ${message}`)
+      return true
+    } catch (error) {
+      hookConfig = {}
+      hookSource = {}
+      hookSkipped = []
+      hookError = error instanceof Error ? error.message : String(error)
+      ctx.logger.warn(`dsh-hook: could not load "${config.configPath}": ${hookError} — no hooks registered`)
+      return false
+    }
   }
+
+  reloadHooks()
 
   const detached = createDetachedRuns()
   const subagentChildren = new Map()
@@ -185,5 +236,59 @@ export function apply(ctx, config) {
     const run = executeHooks(ctx, config, hookConfig, 'SubagentStop', 'general-purpose', subagentPayload(child, 'SubagentStop', info, ''), { agent: child, signal: detached.signal, directory: 'committed' })
       .catch(error => { ctx.logger.warn(`dsh-hook: SubagentStop hook failed: ${String(error)}`) })
     detached.track(run)
+  })
+
+  ctx.inject(['webServer', 'configEditor'], (scope) => {
+    scope.effect(() => registerHookConfigApi(scope, {
+      readState: () => ({
+        config: {
+          defaultTimeoutMs: config.defaultTimeoutMs,
+          matcherMode: config.matcherMode,
+          toolNameMap: config.toolNameMap ?? {},
+        },
+        hooks: hookSource,
+        configPath: config.configPath,
+        loadError: hookError,
+        skipped: hookSkipped,
+      }),
+      saveState: async (payload) => {
+        if (payload.hooks === null || typeof payload.hooks !== 'object' || Array.isArray(payload.hooks)) {
+          throw new Error('hooks 必须是对象')
+        }
+        const next = normalizedSettings(payload.config)
+        const parsed = parseHookConfig({ hooks: payload.hooks }, next.matcherMode)
+        if (parsed.skipped.length > 0) throw new Error(parsed.skipped.join('；'))
+
+        let before = null
+        try { before = readFileSync(config.configPath, 'utf8') } catch {}
+
+        const changed = next.defaultTimeoutMs !== config.defaultTimeoutMs
+          || next.matcherMode !== config.matcherMode
+          || JSON.stringify(next.toolNameMap) !== JSON.stringify(config.toolNameMap ?? {})
+
+        try {
+          writeHooksFile(config.configPath, payload.hooks)
+          if (changed) {
+            const entry = scope.configEditor.entries().find((item) => item.options.id === 'dsh-hook')
+            if (entry === undefined) throw new Error('找不到 dsh-hook 配置条目；配置可能正在重载，请刷新页面后重试')
+            await scope.configEditor.edit(entry, (current) => ({ ...current, ...next }))
+          }
+          reloadHooks()
+        } catch (error) {
+          if (before !== null) {
+            try { writeFileSync(config.configPath, before, { mode: 0o600 }) } catch {}
+          }
+          throw error
+        }
+
+        return {
+          config: next,
+          hooks: payload.hooks,
+          configPath: config.configPath,
+          loadError: null,
+          skipped: [],
+        }
+      },
+    }), 'dsh-hook: settings API')
   })
 }

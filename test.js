@@ -148,6 +148,7 @@ test('pre-tool hooks inject context into the calling agent', async () => {
       agents: { get: () => undefined },
       effect: () => () => {},
       on: (event, handler) => handlers.set(event, handler),
+      inject: () => {},
     }
     apply(ctx, { configPath, defaultTimeoutMs: 1000, matcherMode: 'claude-code' })
     const agent = {
@@ -218,6 +219,7 @@ test('subagent start context is injected during awaited agent creation', async (
       agents: { get: () => undefined },
       effect: () => () => {},
       on: (event, handler) => handlers.set(event, handler),
+      inject: () => {},
     }
     apply(ctx, { configPath, defaultTimeoutMs: 1000, matcherMode: 'claude-code' })
     const agent = {
