@@ -266,13 +266,13 @@ window.__ModuleLoader__.load({
 
       const addGroup = useCallback((event) => {
         changeHooks((next) => {
-          next[event].push({ matcher: '', hooks: [{ type: 'command', command: '', timeout: 5 }] })
+          next[event].push({ matcher: '', hooks: [{ type: 'command', command: '', _timeoutText: '5', _envText: '' }] })
         })
       }, [changeHooks])
 
       const addHook = useCallback((event, gi) => {
         changeHooks((next) => {
-          next[event][gi].hooks.push({ type: 'command', command: '', timeout: 5 })
+          next[event][gi].hooks.push({ type: 'command', command: '', _timeoutText: '5', _envText: '' })
         })
       }, [changeHooks])
 
@@ -290,7 +290,7 @@ window.__ModuleLoader__.load({
 
       const addEvent = useCallback((event) => {
         changeHooks((next) => {
-          next[event] = [{ matcher: '', hooks: [{ type: 'command', command: '', timeout: 5 }] }]
+          next[event] = [{ matcher: '', hooks: [{ type: 'command', command: '', _timeoutText: '5', _envText: '' }] }]
         })
         setNewEvent('')
       }, [changeHooks])
