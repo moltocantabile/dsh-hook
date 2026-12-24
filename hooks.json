@@ -1,0 +1,52 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/colin/.local/bin/codebase-memory-mcp hook-augment",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/colin/.local/bin/codebase-memory-mcp hook-augment",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/colin/.local/bin/codebase-memory-mcp hook-augment",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|mcp__.*codebase-memory-mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/colin/.local/bin/codebase-memory-mcp hook-augment",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

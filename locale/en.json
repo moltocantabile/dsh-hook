@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Hook",
+    "description": "Runs configurable command hooks on session, prompt, tool, stop, and subagent lifecycle events. Hooks can inject model-visible context, deny or ask before tools, block results, and force another step."
+  }
+}

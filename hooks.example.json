@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /absolute/path/to/context-hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "bash|grep|glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /absolute/path/to/context-hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "read|bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /absolute/path/to/context-hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

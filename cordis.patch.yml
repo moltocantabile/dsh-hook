@@ -1,0 +1,11 @@
+- insert:
+    - id: dsh-hook
+      name: '@local/dsh-hook'
+      config:
+        defaultTimeoutMs: 5000
+        matcherMode: claude-code
+        toolNameMap:
+          bash: Bash
+          grep: Grep
+          glob: Glob
+          read: Read
